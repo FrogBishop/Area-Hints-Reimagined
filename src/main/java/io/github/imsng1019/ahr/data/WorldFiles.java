@@ -69,6 +69,7 @@ public final class WorldFiles {
                             ? new JsonObject()
                             : Json.parse(configText).getAsJsonObject();
             Presentation.validateHints(Json.object(nextSettings, "hints"));
+            MapIntegration.validate(Json.object(nextSettings, MapIntegration.FIELD));
         } catch (RuntimeException e) {
             throw new IOException(config + ": " + e.getMessage(), e);
         }
@@ -99,6 +100,11 @@ public final class WorldFiles {
     }
 
     public void saveHints(String expected, JsonObject hints) throws IOException {
+        saveSettings(expected, hints, Json.object(settings, MapIntegration.FIELD));
+    }
+
+    public void saveSettings(String expected, JsonObject hints, JsonObject maps)
+            throws IOException {
         if (!Json.digest(settings.toString()).equals(expected))
             throw new IOException("World hint settings changed. Reopen settings.");
         Path dest = base.resolve("config.json");
@@ -106,7 +112,9 @@ public final class WorldFiles {
         if (!Objects.equals(disk, settingsFileDigest))
             throw new IOException("World settings changed on disk. Use /ahr reload.");
         Presentation.validateHints(hints);
+        MapIntegration.validate(maps);
         var next = settings.deepCopy();
+        Json.putOptionalObject(next, MapIntegration.FIELD, maps);
         if (hints.isEmpty()) next.remove("hints");
         else next.add("hints", hints);
         String text = Json.GSON.toJson(next) + "\n";
@@ -166,7 +174,7 @@ public final class WorldFiles {
     public static void put(
             JsonObject root, List<String> original, List<String> dest, JsonObject fields) {
         if (original != null && original.isEmpty() && dest.isEmpty()) {
-            copyFields(root, fields);
+            copyProperties(fields, root);
             return;
         }
         var p = node(root, parent(dest));
@@ -181,16 +189,16 @@ public final class WorldFiles {
             throw new IllegalArgumentException("Duplicate sibling identifier");
         var predicate = new RegionPredicate(fields.getAsJsonObject("predicate"), true);
         if (moving) delete(root, original, true);
-        copyFields(entry, fields);
+        copyProperties(fields, entry);
         entry.add("predicate", fields.get("predicate"));
         entry.add("aabb", predicate.bounds().json());
         p.add("children", children);
         children.add(dest.getLast(), entry);
     }
 
-    private static void copyFields(JsonObject to, JsonObject from) {
-        for (String key : List.of("name", "hint")) {
-            if (from.has(key)) to.add(key, from.get(key));
+    public static void copyProperties(JsonObject from, JsonObject to) {
+        for (String key : List.of("name", "hint", OutlineColor.KEY)) {
+            if (from.has(key)) to.add(key, from.get(key).deepCopy());
             else to.remove(key);
         }
     }

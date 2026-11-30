@@ -5,6 +5,7 @@ import com.google.gson.JsonObject;
 import io.github.imsng1019.ahr.data.Json;
 import io.github.imsng1019.ahr.geometry.Bounds;
 import io.github.imsng1019.ahr.geometry.Point;
+import io.github.imsng1019.ahr.geometry.PrismCaps;
 
 import net.minecraft.world.phys.Vec3;
 
@@ -127,8 +128,6 @@ interface PrimitiveOutline {
         final List<Edge> rim = new ArrayList<>();
         final Set<Point> corners = new HashSet<>();
 
-        private record Support(long dx, long dz, BigInteger offset) {}
-
         Prism(List<Point> points, Bounds.Axis height, boolean insideAtInfinity) {
             this.height = height;
             this.insideAtInfinity = insideAtInfinity;
@@ -136,41 +135,13 @@ interface PrimitiveOutline {
             var flat = points.stream().map(p -> new Point(p.x(), 0, p.z())).toList();
             var box = Bounds.enclosing(flat);
             bounds = box.empty() ? Bounds.EMPTY : new Bounds(box.x(), height, box.z());
-            // XOR intervals on each supporting line. A bridge cancels even
-            // when its outward and return trips use different subdivisions.
-            var events = new HashMap<Support, TreeSet<Point>>();
-            for (int i = 0; i < flat.size(); i++) {
-                Point a = flat.get(i), b = flat.get((i + 1) % flat.size());
-                long dx = (long) b.x() - a.x(), dz = (long) b.z() - a.z();
-                if (dx == 0 && dz == 0) continue;
-                long g = BigInteger.valueOf(dx).gcd(BigInteger.valueOf(dz)).longValueExact();
-                if (dx < 0 || (dx == 0 && dz < 0)) g = -g;
-                dx /= g;
-                dz /= g;
-                var offset =
-                        BigInteger.valueOf(dx)
-                                .multiply(BigInteger.valueOf(a.z()))
-                                .subtract(
-                                        BigInteger.valueOf(dz).multiply(BigInteger.valueOf(a.x())));
-                var ends =
-                        events.computeIfAbsent(
-                                new Support(dx, dz, offset),
-                                k ->
-                                        new TreeSet<>(
-                                                Comparator.comparingInt(Point::x)
-                                                        .thenComparingInt(Point::z)));
-                if (!ends.add(a)) ends.remove(a);
-                if (!ends.add(b)) ends.remove(b);
-            }
-            for (var ends : events.values()) {
-                var it = ends.iterator();
-                while (it.hasNext()) {
-                    Point a = it.next(), b = it.next();
-                    rim.add(new Edge(a, b));
-                    corners.add(a);
-                    corners.add(b);
-                }
-            }
+            io.github.imsng1019.ahr.geometry.PrismEdges.forEach(
+                    flat,
+                    (a, b) -> {
+                        rim.add(new Edge(a, b));
+                        corners.add(a);
+                        corners.add(b);
+                    });
         }
 
         @Override
@@ -180,8 +151,8 @@ interface PrimitiveOutline {
             if (lo > hi) return;
             boolean rimVisible = f.visible(bounds);
             if (caps != null && (insideAtInfinity || rimVisible)) {
-                if (lo == height.low()) caps.draw(f, lo, color);
-                if (hi == height.high() && height.low() != height.high()) caps.draw(f, hi, color);
+                if (lo == height.low()) cap(f, lo, color);
+                if (hi == height.high() && height.low() != height.high()) cap(f, hi, color);
             }
             if (!rimVisible) return;
             for (double y : ringHeights(f, height)) for (var e : rim) e.atHeight(f, y, color);
@@ -195,6 +166,21 @@ interface PrimitiveOutline {
                             new Vec3(e.b.x(), hi, e.b.z()),
                             new Vec3(e.a.x(), hi, e.a.z()));
             }
+        }
+
+        private void cap(OutlineFrame f, double y, int color) {
+            caps.forEach(
+                    f.camera.x - f.distance,
+                    f.camera.x + f.distance,
+                    f.camera.z - f.distance,
+                    f.camera.z + f.distance,
+                    (a, b, c, d, z0, z1) ->
+                            f.face(
+                                    color,
+                                    new Vec3(a, y, z0),
+                                    new Vec3(b, y, z0),
+                                    new Vec3(c, y, z1),
+                                    new Vec3(d, y, z1)));
         }
     }
 

@@ -66,6 +66,7 @@ final class ClientRegions {
         cache = serverCache;
         nextSettings = msg.getAsJsonObject("settings");
         Presentation.validateHints(Json.object(nextSettings, "hints"));
+        MapIntegration.validate(Json.object(nextSettings, MapIntegration.FIELD));
         for (var entry : msg.getAsJsonObject("hashes").entrySet()) {
             String id = entry.getKey(), hash = Json.string(entry.getValue());
             advertised.put(id, hash);

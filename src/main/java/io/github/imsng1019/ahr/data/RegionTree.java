@@ -13,6 +13,7 @@ public final class RegionTree {
         public final JsonObject json;
         public final Map<String, Node> children;
         public final RegionPredicate predicate;
+        public final Integer outlineColor;
         public final Bounds own;
         public final Bounds subtree;
 
@@ -20,6 +21,7 @@ public final class RegionTree {
             this.parent = parent;
             this.path = path;
             this.json = json;
+            outlineColor = OutlineColor.read(json);
             Presentation.validateHints(Json.object(json, "hint"));
             JsonObject name = Json.object(json, "name");
             if (parent != null || name.has("fallback")) Json.string(name.get("fallback"));

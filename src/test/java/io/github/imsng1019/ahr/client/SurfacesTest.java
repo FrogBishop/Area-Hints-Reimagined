@@ -24,7 +24,7 @@ public class SurfacesTest {
                                                 + ",\"y\":[0,2]}}")
                                 .getAsJsonObject());
         var frame = new OutlineFrame(camera, range);
-        shape.draw(frame, WorldOutlines.SAVED);
+        shape.draw(frame, 0xffffffff);
         return frame;
     }
 

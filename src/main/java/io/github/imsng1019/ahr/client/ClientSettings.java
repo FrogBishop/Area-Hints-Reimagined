@@ -16,12 +16,14 @@ final class ClientSettings {
     private final Path file =
             FabricLoader.getInstance().getConfigDir().resolve("area-hints-reimagined.json");
     private JsonObject config = new JsonObject();
+    private int outlineColor = OutlineColor.DEFAULT;
 
     ClientSettings() {
         try {
             if (Files.exists(file)) {
                 var data = Json.parse(Files.readString(file)).getAsJsonObject();
                 validate(data);
+                outlineColor = OutlineColor.resolve(OutlineColor.read(data), OutlineColor.DEFAULT);
                 config = data;
             }
         } catch (IOException | RuntimeException e) {
@@ -48,7 +50,11 @@ final class ClientSettings {
                 before,
                 options,
                 next,
-                List.of("enabled", "showPrimitiveOutlines", "detectionIntervalSeconds"));
+                List.of(
+                        "enabled",
+                        "showPrimitiveOutlines",
+                        OutlineColor.KEY,
+                        "detectionIntervalSeconds"));
         var oldHints = Json.object(before, "hints");
         if (!oldHints.equals(hints)) {
             var current = Json.object(next, "hints");
@@ -81,12 +87,14 @@ final class ClientSettings {
 
     void save(JsonObject value) {
         validate(value);
+        int nextColor = OutlineColor.resolve(OutlineColor.read(value), OutlineColor.DEFAULT);
         try {
             Json.write(file, Json.GSON.toJson(value) + "\n");
         } catch (IOException e) {
             throw new UncheckedIOException(e);
         }
         config = value;
+        outlineColor = nextColor;
     }
 
     double interval() {
@@ -100,6 +108,10 @@ final class ClientSettings {
     boolean showOutlines() {
         return config.has("showPrimitiveOutlines")
                 && Json.bool(config.get("showPrimitiveOutlines"));
+    }
+
+    int outlineColor() {
+        return outlineColor;
     }
 
     JsonObject hints() {

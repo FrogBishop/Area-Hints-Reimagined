@@ -18,6 +18,7 @@ final class RegionPropertiesForm {
     private final JsonObject fields, name, hint;
     private final Translations names;
     private final HintOptionsForm presentation;
+    private final ClientSettings global;
     private boolean customFallback;
     private String fallback;
     String parent, identifier;
@@ -28,18 +29,19 @@ final class RegionPropertiesForm {
             String parent,
             String identifier,
             JsonObject fields,
-            JsonObject global) {
+            ClientSettings global) {
         this.tree = tree;
         this.original = original;
         this.parent = parent;
         this.identifier = identifier;
         this.fields = fields.deepCopy();
+        this.global = global;
         name = Json.object(this.fields, "name").deepCopy();
         hint = Json.object(this.fields, "hint").deepCopy();
         customFallback = name.has("fallback");
         fallback = customFallback ? Json.string(name.get("fallback")) : "";
         names = new Translations(Json.object(name, "translations"), false);
-        presentation = new HintOptionsForm(hint, global, true);
+        presentation = new HintOptionsForm(hint, global.hints(), true);
     }
 
     private boolean root() {
@@ -79,6 +81,7 @@ final class RegionPropertiesForm {
                     if (v == null) hint.remove("enabled");
                     else hint.addProperty("enabled", v);
                 });
+        if (!root()) OutlineColorPicker.button(p, fields, global.outlineColor(), true);
         presentation.controls(p);
     }
 

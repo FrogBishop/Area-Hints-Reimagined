@@ -52,6 +52,7 @@ public final class AreaHintsClient implements ClientModInitializer {
 
     @Override
     public void onInitializeClient() {
+        ClientMaps.init(this);
         var group = KeyMapping.Category.register(Wire.id("controls"));
         var menu = key("menu", group);
         var mark = key("mark", group);
@@ -101,6 +102,7 @@ public final class AreaHintsClient implements ClientModInitializer {
         ClientPlayConnectionEvents.DISCONNECT.register(
                 (handler, mc) -> {
                     regions.reset();
+                    ClientMaps.clear();
                     outlines.clear();
                     incoming.clear();
                     detection.reset();

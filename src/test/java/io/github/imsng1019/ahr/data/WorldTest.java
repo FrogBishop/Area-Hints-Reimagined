@@ -65,6 +65,31 @@ public class WorldTest {
     }
 
     @Test
+    public void outlineColorSurvivesReloadAndCanReturnToInheritance() throws IOException {
+        var world = new WorldFiles(folder.getRoot().toPath());
+        world.reload();
+        var fields = region(0, 2);
+        fields.addProperty("outlineColor", "#00aAfF");
+        var path = List.of("Gate");
+        world.edit(ID, null, root -> WorldFiles.put(root, null, path, fields));
+        world.reload();
+        assertEquals(
+                "#00AAFF", OutlineColor.format(world.dimension(ID).tree().find(path).outlineColor));
+        String digest = world.dimension(ID).digest();
+        for (String invalid : List.of("red", "#123", "#zz0000", "#00445566")) {
+            fields.addProperty("outlineColor", invalid);
+            assertThrows(
+                    IllegalArgumentException.class,
+                    () -> world.edit(ID, digest, r -> WorldFiles.put(r, path, path, fields)));
+            assertEquals(digest, world.dimension(ID).digest());
+        }
+        fields.remove("outlineColor");
+        world.edit(ID, digest, r -> WorldFiles.put(r, path, path, fields));
+        world.reload();
+        assertFalse(world.dimension(ID).tree().find(path).json.has("outlineColor"));
+    }
+
+    @Test
     public void detectionUsesAllEligibleMatchesAndWrittenOrder() {
         var root = new JsonObject();
         WorldFiles.put(root, null, List.of("A"), region(0, 10));

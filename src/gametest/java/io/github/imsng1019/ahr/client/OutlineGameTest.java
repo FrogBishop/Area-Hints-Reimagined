@@ -2,7 +2,11 @@ package io.github.imsng1019.ahr.client;
 
 import static io.github.imsng1019.ahr.client.RegionGameTest.click;
 import static io.github.imsng1019.ahr.client.RegionGameTest.mod;
+import static io.github.imsng1019.ahr.client.SettingsFormsGameTest.back;
+import static io.github.imsng1019.ahr.client.SettingsFormsGameTest.click;
+import static io.github.imsng1019.ahr.client.SettingsFormsGameTest.field;
 
+import io.github.imsng1019.ahr.data.OutlineColor;
 import io.github.imsng1019.ahr.geometry.Point;
 
 import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
@@ -15,10 +19,12 @@ import net.minecraft.world.level.block.Blocks;
 import java.awt.image.BufferedImage;
 import java.io.IOException;
 import java.nio.file.Path;
+import java.util.Objects;
 
 import javax.imageio.ImageIO;
 
 public final class OutlineGameTest implements FabricClientGameTest {
+    private static final int PURPLE = 0xff8932b8, LIME = 0xff80c71f;
     private static final String GALLERY =
             """
             {"primitives":[
@@ -53,6 +59,9 @@ public final class OutlineGameTest implements FabricClientGameTest {
             ctx.waitTicks(6);
             if (ctx.computeOnClient(mc -> mod().settings.showOutlines()))
                 throw new AssertionError("Outlines should default to off");
+            if (ctx.computeOnClient(mc -> mod().settings.outlineColor()) != 0xfff9fffe)
+                throw new AssertionError(
+                        "Expected Java Edition white dye for an unset outline color");
             world.getConnection().waitForChunksRender();
             var off = ctx.takeScreenshot("primitive-outlines-off");
             toggle(ctx, false);
@@ -69,18 +78,27 @@ public final class OutlineGameTest implements FabricClientGameTest {
                     });
             ctx.waitTicks(3);
             var draft = ctx.takeScreenshot("primitive-outlines-editing");
-            verifyMore(off, on, WorldOutlines.SAVED);
-            verifyMore(on, draft, WorldOutlines.DRAFT);
+            verifyMore(off, on, OutlineColor.DEFAULT);
+            verifyMore(on, draft, OutlineColor.DEFAULT);
 
             ctx.runOnClient(mc -> mod().editor.open());
-            click(ctx, "Discard changes");
-            click(ctx, "Discard changes");
-            click(ctx, "Discard changes");
-            click(ctx, "Discard changes");
+            click(ctx, "Save Primitive");
+            click(ctx, "Properties");
+            field(ctx, "identifier", "Beacon");
+            field(ctx, "fallback", "Beacon");
+            openColorPicker(ctx);
+            click(ctx, s -> s.endsWith("#8932B8"));
+            back(ctx);
+            back(ctx);
+            ctx.waitTicks(3);
+            verifyMore(draft, ctx.takeScreenshot("region-color-draft"), PURPLE);
+            ctx.runOnClient(mc -> mod().editor.open());
+            click(ctx, "Save");
+            waitForBeacon(ctx, PURPLE);
             ctx.runOnClient(mc -> mc.gui.setScreen(null));
             toggle(ctx, true);
             ctx.waitTicks(3);
-            verifyMore(ctx.takeScreenshot("primitive-outlines-hidden"), on, WorldOutlines.SAVED);
+            verifyMore(ctx.takeScreenshot("primitive-outlines-hidden"), on, OutlineColor.DEFAULT);
             world.getServer().runCommand("fill -4 179 7 0 181 7 minecraft:bricks");
             ctx.waitFor(mc -> mc.level.getBlockState(new BlockPos(-2, 180, 7)).is(Blocks.BRICKS));
             world.getConnection().waitForChunksRender();
@@ -89,11 +107,95 @@ public final class OutlineGameTest implements FabricClientGameTest {
             ctx.waitTicks(3);
             var wallOn = ctx.takeScreenshot("primitive-surfaces-wall");
             verifyOcclusion(off, on, wallOff, wallOn);
+            world.getServer().runCommand("fill -4 179 7 0 181 7 minecraft:air");
+            ctx.waitFor(mc -> mc.level.getBlockState(new BlockPos(-2, 180, 7)).isAir());
+            world.getConnection().waitForChunksRender();
+            verifyGlobalFallback(ctx, off);
             toggle(ctx, true);
             ctx.getInput().pressKey(options -> options.keyToggleGui);
             ctx.runOnClient(mc -> mc.getConnection().sendCommand("ahr hints on"));
             ctx.waitFor(mc -> mod().settings.enabled());
         }
+    }
+
+    private static void openColorPicker(ClientGameTestContext ctx) {
+        String prefix = MenuPage.tr("outlineColorValue", "").getString().strip();
+        click(ctx, s -> s.startsWith(prefix));
+    }
+
+    private static void waitForBeacon(ClientGameTestContext ctx, Integer expected) {
+        ctx.waitFor(
+                mc -> {
+                    var node =
+                            mod().regions
+                                    .dimension(AreaHintsClient.dimension())
+                                    .tree()
+                                    .root
+                                    .children
+                                    .get("Beacon");
+                    return mod().regions.ready
+                            && node != null
+                            && Objects.equals(node.outlineColor, expected)
+                            && mc.gui.screen() != null
+                            && mc.gui
+                                    .screen()
+                                    .getTitle()
+                                    .getString()
+                                    .equals(MenuPage.tr("menu").getString());
+                });
+    }
+
+    private static void verifyGlobalFallback(ClientGameTestContext ctx, Path baseline) {
+        ctx.runOnClient(mc -> mod().editor.open());
+        click(ctx, "Global Settings");
+        openColorPicker(ctx);
+        field(ctx, "customOutlineColor", "#oops");
+        back(ctx);
+        field(ctx, "customOutlineColor", "#80c71f");
+        back(ctx);
+        back(ctx);
+        ctx.runOnClient(
+                mc -> {
+                    if (new ClientSettings().outlineColor() != LIME)
+                        throw new AssertionError("Global color did not persist");
+                    mc.gui.setScreen(null);
+                });
+        ctx.waitTicks(4);
+        var colored =
+                ctx.takeScreenshot(
+                        TestScreenshotOptions.of("region-outline-colors").disableCounterPrefix());
+        verifyMore(baseline, colored, LIME);
+        verifyMore(baseline, colored, PURPLE);
+
+        ctx.runOnClient(mc -> mod().editor.open());
+        click(ctx, "Edit Region");
+        click(ctx, s -> s.startsWith("Beacon  "));
+        click(ctx, "Edit this region");
+        click(ctx, "Properties");
+        openColorPicker(ctx);
+        click(ctx, s -> s.endsWith(MenuPage.tr("useGlobalOutlineColor").getString()));
+        back(ctx);
+        click(ctx, "Save");
+        waitForBeacon(ctx, null);
+        ctx.runOnClient(mc -> mc.gui.setScreen(null));
+        ctx.waitTicks(3);
+        Path inherited = ctx.takeScreenshot("region-color-inherited");
+        verifyMore(inherited, colored, PURPLE);
+        verifyMore(colored, inherited, LIME);
+
+        ctx.runOnClient(mc -> mod().editor.open());
+        click(ctx, "Global Settings");
+        openColorPicker(ctx);
+        click(ctx, s -> s.endsWith(MenuPage.tr("defaultOutlineColor").getString()));
+        back(ctx);
+        ctx.runOnClient(
+                mc -> {
+                    var settings = new ClientSettings();
+                    if (settings.copy().has(OutlineColor.KEY)
+                            || settings.outlineColor() != 0xfff9fffe)
+                        throw new AssertionError("Reset did not restore Java Edition white dye");
+                    mc.gui.setScreen(null);
+                });
     }
 
     private static Path waitForWall(ClientGameTestContext ctx) {
@@ -134,8 +236,8 @@ public final class OutlineGameTest implements FabricClientGameTest {
                             brick = c.getRGB(x, y),
                             result = d.getRGB(x, y);
                     boolean isBrick = isBrick(brick) && contrast(sky, brick) > 30;
-                    if (contrast(overlay, WorldOutlines.SAVED) < 28) {
-                        if (isBrick && contrast(result, WorldOutlines.SAVED) < 28)
+                    if (contrast(overlay, OutlineColor.DEFAULT) < 28) {
+                        if (isBrick && contrast(result, OutlineColor.DEFAULT) < 28)
                             linesThroughWall++;
                     } else if (contrast(sky, overlay) > 20) {
                         if (isBrick) {

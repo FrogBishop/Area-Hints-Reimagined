@@ -12,9 +12,17 @@ Launch Minecraft 26.3 with Java 25 and Fabric Loader 0.19.5 or later. Put Fabric
 
 In **Options → Controls → Key Binds**, bind **Open Area Hints Menu** and **Mark Player Position**. Both start unbound. Choose **New Region → Properties**, enter an identifier and a fallback name, and press **Back** to keep them in the draft. Choose **Add Sphere**, mark the center and a surface point, then reopen the menu and choose **Save Primitive**. Leave the expression at `0` and click **Save** to write the region to the world. Use `/ahr here` to inspect the result at your feet.
 
-To see the geometry in the world, enable **Global Settings → Show primitive faces and outlines** and press **Back** or **Esc**. Each primitive in the current dimension gets translucent cyan faces and cyan outlines, including entries the expression does not reference. Gold marks the region draft as you edit it. Opaque terrain hides the faces behind it. The outlines remain visible through terrain. This client preference starts off. [World outlines](docs/region-editor.md#world-outlines)
+To see the geometry in the world, enable **Global Settings → Show primitive faces and outlines** and press **Back** or **Esc**. This client preference starts off. Choose any of the 16 Java Edition dye texture colors or enter a custom RGB value under **Properties → Outline color**. Regions without an override use the viewer's global outline color, initially white (`#F9FFFE`). The preview uses this color for the outlines and translucent faces of every primitive, including entries the expression does not reference. Opaque terrain hides the faces behind it. The outlines remain visible through terrain. [World outlines](docs/region-editor.md#world-outlines)
 
-The client keeps its preferences in `config/area-hints-reimagined.json`. **World hint settings** edits the presentation overrides in `<save-root>/area-hints-reimagined/config.json`. After editing world files by hand, use `/ahr reload`.
+The client keeps its preferences in `config/area-hints-reimagined.json`. **World Settings** edits the presentation overrides and map switches in `<save-root>/area-hints-reimagined/config.json`. After editing world files by hand, use `/ahr reload`.
+
+## BlueMap and Xaero maps
+
+**World Settings** has separate switches for BlueMap, Xaero's World Map and Xaero's Minimap. Each defaults to on and controls both the outlines and translucent surfaces on that map. Install the desired Xaero map on the client or enable BlueMap on the server. The client-side in-world preview has its own switch.
+
+BlueMap displays three-dimensional surfaces with terrain depth testing and outlines visible through terrain. Both Xaero maps display filled XZ footprints, including holes. On Xaero's World Map, hover over a footprint to see the localized region name, identifier path, primitive index, type and inclusive Y range. An unrestricted height is labeled unbounded. A polyhedron displays its type. Overlapping hits rotate every two seconds in region file order and then primitive array order. The counter shows the current hit and total.
+
+The Xaero maps use the viewer's outline color when a region omits its override. BlueMap publishes a shared web map and uses Java Edition white dye (`#F9FFFE`) for that fallback. On BlueMap, the dimension's build limits delimit the visible walls of an unbounded-height primitive. [World map settings](docs/storage-format.md#map-overlays)
 
 ## Building and testing
 

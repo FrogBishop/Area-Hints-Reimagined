@@ -135,13 +135,14 @@ public class OutlinesTest {
         var tree = new RegionTree(json);
         var outlines = new WorldOutlines();
         var f = frame(0, 0, 0, 32);
-        outlines.collect(f, tree, null, null);
+        outlines.collect(f, tree, OutlineColor.DEFAULT, null, null);
         assertEquals(9, f.lines.size());
         var pending = new PrimitiveDraft("sphere", null, 0);
         pending.mark(new Point(0, 1, 0));
         var editing =
                 new WorldOutlines.Editing(
                         List.of("A"),
+                        0xff8932b8,
                         List.of(),
                         -1,
                         PrimitiveOutline.from(pending),
@@ -149,14 +150,51 @@ public class OutlinesTest {
                         true,
                         true);
         f.lines.clear();
-        outlines.collect(f, tree, editing, new Point(0, 4, 4));
-        assertEquals(3, f.lines.stream().filter(e -> e.color() == WorldOutlines.SAVED).count());
-        assertTrue(
-                f.lines.stream()
-                        .anyMatch(e -> e.color() == WorldOutlines.GUIDE && e.from().y() > 5));
+        outlines.collect(f, tree, OutlineColor.DEFAULT, editing, new Point(0, 4, 4));
+        assertEquals(3, f.lines.stream().filter(e -> e.color() == OutlineColor.DEFAULT).count());
+        assertTrue(f.lines.stream().anyMatch(e -> e.color() == 0xff8932b8 && e.from().y() > 5));
         assertEquals(1, pending.points.size());
         f.lines.clear();
-        outlines.collect(f, null, null, null);
+        outlines.collect(f, null, OutlineColor.DEFAULT, null, null);
         assertTrue(f.lines.isEmpty());
+    }
+
+    @Test
+    public void cachedRegionAndDraftGeometryUseTheViewersCurrentColor() {
+        var root =
+                Json.parse(
+                                """
+                                {"children":{"A":{"name":{"fallback":"A"},"outlineColor":"#f9fffe","aabb":"empty",
+                                "predicate":{"expression":"0","primitives":[{"sphere":{"center":[-8,0,0],"radiusSquared":4}}]},
+                                "children":{"B":{"name":{"fallback":"B"},"aabb":"empty","hint":{"enabled":false},
+                                "predicate":{"expression":"0","primitives":[{"sphere":{"center":[8,0,0],"radiusSquared":4}}]}}}}}}
+                                """)
+                        .getAsJsonObject();
+        var tree = new RegionTree(root);
+        var outlines = new WorldOutlines();
+        var draft =
+                new WorldOutlines.Editing(
+                        List.of("A", "B"),
+                        null,
+                        List.of(shape("{\"sphere\":{\"center\":[10,0,0],\"radiusSquared\":4}}")),
+                        -1,
+                        null,
+                        List.of(),
+                        false,
+                        false);
+        for (var editing : Arrays.asList(null, draft)) {
+            for (int global : new int[] {OutlineColor.DEFAULT, 0xff000000, 0xff33aa77}) {
+                var f = frame(0, 0, 0, 32);
+                outlines.collect(f, tree, global, editing, null);
+                assertTrue(f.lines.stream().anyMatch(line -> line.from().x > 0));
+                assertTrue(f.faces.stream().anyMatch(face -> face.a().x < 0));
+                for (var line : f.lines)
+                    assertEquals(line.from().x < 0 ? OutlineColor.DEFAULT : global, line.color());
+                for (var face : f.faces) {
+                    int color = face.a().x < 0 ? OutlineColor.DEFAULT : global;
+                    assertEquals(0x38000000 | (color & 0xffffff), face.color());
+                }
+            }
+        }
     }
 }

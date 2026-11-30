@@ -39,8 +39,7 @@ final class RegionEditor {
                             .toString();
             identifier = original == null || original.isEmpty() ? "" : original.getLast();
             fields = new JsonObject();
-            for (String key : List.of("name", "hint"))
-                if (node.has(key)) fields.add(key, node.get(key).deepCopy());
+            WorldFiles.copyProperties(node, fields);
             if (original == null) {
                 var name = new JsonObject();
                 name.addProperty("fallback", "");
@@ -99,6 +98,7 @@ final class RegionEditor {
             preview =
                     new WorldOutlines.Editing(
                             draft.original,
+                            OutlineColor.read(draft.fields),
                             draft.outlines,
                             primitive == null ? -1 : partIndex,
                             primitive == null ? null : PrimitiveOutline.from(primitive),
@@ -225,7 +225,7 @@ final class RegionEditor {
                         edited.parent,
                         edited.identifier,
                         edited.fields,
-                        client.settings.hints());
+                        client.settings);
         var p =
                 page(
                         "properties",
@@ -236,6 +236,7 @@ final class RegionEditor {
                             }
                             var fields = form.value();
                             edited.fields = fields;
+                            preview = null;
                             edited.parent = form.parent;
                             edited.identifier = form.identifier;
                             regionMenu();
@@ -447,6 +448,7 @@ final class RegionEditor {
                                     && Json.bool(config.get("showPrimitiveOutlines")),
                             false,
                             v -> config.addProperty("showPrimitiveOutlines", v));
+                    OutlineColorPicker.button(screen, config, OutlineColor.DEFAULT, false);
                     for (String key :
                             List.of("useRichText", "showFullPath", "showAncestorOnExit")) {
                         boolean value =
@@ -473,6 +475,9 @@ final class RegionEditor {
         private final String digest = Json.digest(client.regions.settings.toString());
         private final JsonObject original = Json.object(client.regions.settings, "hints");
         private final JsonObject hints = original.deepCopy();
+        private final JsonObject originalMaps =
+                Json.object(client.regions.settings, MapIntegration.FIELD);
+        private final JsonObject maps = originalMaps.deepCopy();
         private boolean useSeparator = hints.has("separator");
         private String separator = useSeparator ? Json.string(hints.get("separator")) : "";
         private boolean rejected;
@@ -495,6 +500,16 @@ final class RegionEditor {
                         }
                         p.toggle("overrideSeparator", useSeparator, false, v -> useSeparator = v);
                         p.field("separator", separator, s -> separator = s);
+                        for (var map : MapIntegration.values()) {
+                            p.toggle(
+                                    "map." + map.key,
+                                    map.read(maps),
+                                    false,
+                                    v -> {
+                                        if (v) maps.remove(map.key);
+                                        else maps.addProperty(map.key, false);
+                                    });
+                        }
                         if (rejected) p.button("discard", RegionEditor.this::open);
                     });
         }
@@ -503,7 +518,7 @@ final class RegionEditor {
             var result = hints.deepCopy();
             if (useSeparator) result.addProperty("separator", separator);
             else result.remove("separator");
-            if (result.equals(original)) {
+            if (result.equals(original) && maps.equals(originalMaps)) {
                 open();
                 return;
             }
@@ -512,6 +527,7 @@ final class RegionEditor {
                 var msg = Wire.message("settings");
                 msg.addProperty("digest", digest);
                 msg.add("hints", result);
+                msg.add(MapIntegration.FIELD, maps);
                 submit(msg, UUID.randomUUID().toString());
                 pendingSettings = this;
                 screen.waitingForSave();

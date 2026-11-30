@@ -1,0 +1,9 @@
+{
+  "required": true,
+  "minVersion": "0.8",
+  "package": "io.github.imsng1019.ahr.mixin",
+  "plugin": "io.github.imsng1019.ahr.mixin.MapMixinPlugin",
+  "compatibilityLevel": "JAVA_25",
+  "client": ["WorldMapMixin", "MinimapMixin"],
+  "injectors": {"defaultRequire": 1}
+}

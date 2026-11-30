@@ -16,6 +16,7 @@ import net.minecraft.client.gui.components.*;
 import net.minecraft.network.chat.Component;
 
 import java.io.IOException;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Predicate;
 
@@ -65,6 +66,7 @@ public final class SettingsFormsGameTest implements FabricClientGameTest {
 
     private static void global(ClientGameTestContext ctx) {
         button(ctx, "settings");
+        checkDyePalette(ctx);
         field(ctx, "positionX", "1.1");
         field(ctx, "positionY", "0.75");
         back(ctx);
@@ -90,8 +92,11 @@ public final class SettingsFormsGameTest implements FabricClientGameTest {
                                         .equals(tr("menu").getString()));
         ctx.runOnClient(
                 mc -> {
-                    var saved = new ClientSettings().hints();
-                    if (mod().settings.enabled()
+                    var reloaded = new ClientSettings();
+                    var saved = reloaded.hints();
+                    if (reloaded.outlineColor() != 0xfff9fffe
+                            || !reloaded.copy().has(OutlineColor.KEY)
+                            || mod().settings.enabled()
                             || !saved.get("position").equals(Json.parse("[0.25,0.75]"))
                             || !saved.get("animation")
                                     .equals(
@@ -101,9 +106,76 @@ public final class SettingsFormsGameTest implements FabricClientGameTest {
                 });
     }
 
+    private static void checkDyePalette(ClientGameTestContext ctx) {
+        click(ctx, s -> s.startsWith(tr("outlineColorValue", "").getString().strip()));
+        var previous =
+                ctx.computeOnClient(
+                        mc -> {
+                            var screen = mc.gui.screen();
+                            int[] size = {
+                                screen.width, screen.height, mc.getWindow().getGuiScale()
+                            };
+                            screen.resize(462, 330);
+                            return size;
+                        });
+        try {
+            ctx.takeScreenshot(
+                    TestScreenshotOptions.of("outline-dyes-zh")
+                            .withSize(462 * previous[2], 330 * previous[2])
+                            .disableCounterPrefix());
+        } finally {
+            ctx.runOnClient(mc -> mc.gui.screen().resize(previous[0], previous[1]));
+        }
+        var colors = new ArrayList<String>();
+        while (true) {
+            colors.addAll(
+                    ctx.computeOnClient(
+                            mc -> {
+                                var page = new ArrayList<String>();
+                                for (var child : mc.gui.screen().children()) {
+                                    if (!(child instanceof Button button)) continue;
+                                    var message = button.getMessage();
+                                    String label = message.getString();
+                                    int hash = label.lastIndexOf('#');
+                                    if (hash < 0) continue;
+                                    String hex = label.substring(hash);
+                                    message.getVisualOrderText()
+                                            .accept(
+                                                    (i, style, cp) -> {
+                                                        if (cp == '■'
+                                                                && (style.getColor() == null
+                                                                        || style.getColor()
+                                                                                        .getValue()
+                                                                                != (OutlineColor
+                                                                                                .parse(
+                                                                                                        hex)
+                                                                                        & 0xffffff)))
+                                                            throw new AssertionError(
+                                                                    "Wrong swatch color for "
+                                                                            + label);
+                                                        return true;
+                                                    });
+                                    page.add(hex);
+                                }
+                                return page;
+                            }));
+            if (!ctx.computeOnClient(mc -> find(mc, "›"::equals) != null)) break;
+            ctx.clickScreenButton("›");
+        }
+        var expected =
+                List.of(
+                        "#F9FFFE", "#F9801D", "#C74EBD", "#3AB3DA", "#FED83D", "#80C71F", "#F38BAA",
+                        "#474F52", "#9D9D97", "#169C9C", "#8932B8", "#3C44AA", "#835432", "#5E7C16",
+                        "#B02E26", "#1D1D21");
+        if (!colors.equals(expected))
+            throw new AssertionError("Unexpected Java dye texture palette: " + colors);
+        click(ctx, s -> s.endsWith("#F9FFFE"));
+    }
+
     private static void worldSettings(ClientGameTestContext ctx, TestSingleplayerContext world) {
         button(ctx, "worldSettings");
         click(ctx, s -> s.startsWith(tr("showFullPath").getString()));
+        click(ctx, s -> s.startsWith(tr("map.blueMap").getString()));
         back(ctx);
         ctx.waitFor(
                 mc ->
@@ -118,6 +190,12 @@ public final class SettingsFormsGameTest implements FabricClientGameTest {
                 .runOnServer(
                         s -> {
                             var hints = Json.object(AreaHints.world(s).settings(), "hints");
+                            var maps = AreaHints.world(s).settings();
+                            if (MapIntegration.BLUE_MAP.enabled(maps)
+                                    || !MapIntegration.MINIMAP.enabled(maps)
+                                    || !MapIntegration.WORLD_MAP.enabled(maps))
+                                throw new AssertionError(
+                                        "World map switches were not saved independently");
                             if (!hints.equals(Json.parse("{\"showFullPath\":true}")))
                                 throw new AssertionError("Unexpected world overrides " + hints);
                         });
@@ -262,7 +340,7 @@ public final class SettingsFormsGameTest implements FabricClientGameTest {
                 });
     }
 
-    private static void field(ClientGameTestContext ctx, String key, String value) {
+    static void field(ClientGameTestContext ctx, String key, String value) {
         String label = tr(key).getString();
         seek(ctx, label::equals);
         ctx.runOnClient(mc -> ((EditBox) find(mc, label::equals)).setValue(value));
@@ -282,7 +360,7 @@ public final class SettingsFormsGameTest implements FabricClientGameTest {
         click(ctx, label::equals);
     }
 
-    private static void back(ClientGameTestContext ctx) {
+    static void back(ClientGameTestContext ctx) {
         ctx.clickScreenButton(Component.translatable("gui.back").getString());
     }
 
@@ -298,7 +376,7 @@ public final class SettingsFormsGameTest implements FabricClientGameTest {
                 });
     }
 
-    private static void click(ClientGameTestContext ctx, Predicate<String> wanted) {
+    static void click(ClientGameTestContext ctx, Predicate<String> wanted) {
         ctx.clickScreenButton(seek(ctx, wanted));
     }
 

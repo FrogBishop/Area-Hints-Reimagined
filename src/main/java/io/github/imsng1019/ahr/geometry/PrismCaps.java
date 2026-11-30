@@ -1,8 +1,4 @@
-package io.github.imsng1019.ahr.client;
-
-import io.github.imsng1019.ahr.geometry.Point;
-
-import net.minecraft.world.phys.Vec3;
+package io.github.imsng1019.ahr.geometry;
 
 import java.awt.geom.Area;
 import java.awt.geom.Path2D;
@@ -10,7 +6,11 @@ import java.awt.geom.PathIterator;
 import java.util.*;
 
 /** A prism footprint as horizontal trapezoids, shared by both end faces. */
-final class PrismCaps {
+public final class PrismCaps {
+    public interface Trapezoid {
+        void accept(double a, double b, double c, double d, double z0, double z1);
+    }
+
     private record Edge(double x0, double z0, double x1, double z1) {
         double x(double z) {
             return Math.fma((z - z0) / (z1 - z0), x1 - x0, x0);
@@ -22,7 +22,7 @@ final class PrismCaps {
     private final List<Strip> strips = new ArrayList<>();
     private final double minX, maxX;
 
-    PrismCaps(List<Point> vertices, boolean insideAtInfinity) {
+    public PrismCaps(List<Point> vertices, boolean insideAtInfinity) {
         var path = new Path2D.Double(Path2D.WIND_EVEN_ODD);
         if (!vertices.isEmpty()) {
             path.moveTo(vertices.getFirst().x(), vertices.getFirst().z());
@@ -90,23 +90,18 @@ final class PrismCaps {
         if (inside) strips.add(new Strip(z0, z1, left, null));
     }
 
-    void draw(OutlineFrame frame, double y, int color) {
-        double leftLimit = Math.min(minX, frame.camera.x - frame.distance);
-        double rightLimit = Math.max(maxX, frame.camera.x + frame.distance);
+    public void forEach(double xMin, double xMax, double zMin, double zMax, Trapezoid sink) {
+        double leftLimit = Math.min(minX, xMin);
+        double rightLimit = Math.max(maxX, xMax);
         for (var strip : strips) {
-            double z0 = Math.max(strip.z0, frame.camera.z - frame.distance);
-            double z1 = Math.min(strip.z1, frame.camera.z + frame.distance);
+            double z0 = Math.max(strip.z0, zMin);
+            double z1 = Math.min(strip.z1, zMax);
             if (z0 >= z1) continue;
             double a = strip.left == null ? leftLimit : strip.left.x(z0);
             double b = strip.right == null ? rightLimit : strip.right.x(z0);
             double c = strip.right == null ? rightLimit : strip.right.x(z1);
             double d = strip.left == null ? leftLimit : strip.left.x(z1);
-            frame.face(
-                    color,
-                    new Vec3(a, y, z0),
-                    new Vec3(b, y, z0),
-                    new Vec3(c, y, z1),
-                    new Vec3(d, y, z1));
+            sink.accept(a, b, c, d, z0, z1);
         }
     }
 }

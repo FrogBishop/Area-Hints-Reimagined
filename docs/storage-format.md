@@ -10,11 +10,14 @@ Each dimension has one JSON file. Its root represents the entire, conceptually u
 | --- | --- | --- |
 | `name` | Required | The plain-text display name, with a fallback string and any language-specific translations. |
 | `hint` | Optional | Whether this node can announce itself, plus its rich text, animation and relative HUD position. [Hint presentation](hint-presentation.md) |
+| `outlineColor` | Optional | Six RGB hex digits prefixed with `#`, for example `"#8932B8"` for purple dye. Sets the preview color of this region's primitives. An omitted value uses the viewing player's global outline color. |
 | `predicate` | Required | The region's ordered `primitives` array and Boolean `expression` string. |
 | `aabb` | Required | A conservative axis-aligned bounding box for this region's own matches. |
 | `children` | Optional | A JSON object mapping each direct child's identifier to its region. Its written member order breaks ties between equal-depth hint candidates. |
 
 At the root or in any region, omitting `children` is equivalent to writing `"children": {}`. Prefer the shorter form when a node has no child regions. An empty dimension using its default presentation can still be written as `{}`.
+
+The client reads its global `outlineColor` from the top level of `config/area-hints-reimagined.json`. Its default is Java Edition white dye (`#F9FFFE`). Each concrete region resolves its own color independently, including children of a region with a custom color. Uppercase and lowercase hex digits are accepted. Synchronized region files preserve an omitted color so each viewer can supply their own.
 
 A region's identity is its full path from the dimension root. Each segment is a case-sensitive child identifier, unique among that parent's children. In one file, `["Spawn"]`, `["spawn"]` and `["Spawn", "Spawn"]` can all identify different regions. Different parents can each have a child called `Gate`. The root has depth 0. Each child's depth is its parent's depth plus one, equal to the number of segments in its path.
 
@@ -79,6 +82,22 @@ The cache keeps the latest confirmed copy per server and dimension. On connectio
 One additional JSON configuration belongs to the whole save. It can independently override rich-text use, full-path display, the separator and whether to show an ancestor hint when leaving a descendant. The client applies its own global settings for omitted keys, including when loading synchronized server data. [Hint settings and inheritance](hint-presentation.md#settings-and-inheritance)
 
 The automatic detection interval belongs exclusively to the player's local global configuration. All saves and servers use that same client preference. [Automatic detection interval](hint-presentation.md#automatic-detection-interval)
+
+### Map overlays
+
+The optional `mapOverlays` object belongs to the save's `area-hints-reimagined/config.json`. Each key is a boolean and defaults to `true` when omitted. Each enabled map shows outlines and translucent surfaces for all stored primitives in the displayed dimension, including unreferenced primitives. The client uses the settings synchronized by the world.
+
+```json
+{
+  "mapOverlays": {
+    "blueMap": true,
+    "xaeroWorldMap": true,
+    "xaeroMinimap": false
+  }
+}
+```
+
+This example shows regions on BlueMap and Xaero's World Map and hides them on Xaero's Minimap. Changes from **World Settings** apply when the page closes. Use `/ahr reload` after editing the file by hand.
 
 ## Integer coordinates and boundaries
 

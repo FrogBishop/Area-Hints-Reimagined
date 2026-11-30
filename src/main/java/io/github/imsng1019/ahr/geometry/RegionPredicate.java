@@ -22,6 +22,11 @@ public final class RegionPredicate {
     private record Extent(Bounds box, boolean universal) {}
 
     private final List<Primitive> primitives;
+
+    public Primitive primitive(int index) {
+        return primitives.get(index);
+    }
+
     private final List<Instruction> program = new ArrayList<>();
     private final Bounds bounds;
 

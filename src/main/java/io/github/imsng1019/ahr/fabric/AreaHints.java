@@ -3,10 +3,12 @@ package io.github.imsng1019.ahr.fabric;
 import com.google.gson.*;
 
 import io.github.imsng1019.ahr.data.*;
+import io.github.imsng1019.ahr.maps.BlueMapOutlines;
 
 import net.fabricmc.api.ModInitializer;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.fabricmc.fabric.api.networking.v1.*;
+import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.permissions.Permissions;
@@ -32,6 +34,7 @@ public final class AreaHints implements ModInitializer {
 
     @Override
     public void onInitialize() {
+        if (FabricLoader.getInstance().isModLoaded("bluemap")) BlueMapOutlines.register();
         Wire.register();
         SaveCommands.register();
         ServerLifecycleEvents.SERVER_STARTING.register(
@@ -87,6 +90,7 @@ public final class AreaHints implements ModInitializer {
     }
 
     public static void publish(MinecraftServer server) {
+        if (FabricLoader.getInstance().isModLoaded("bluemap")) BlueMapOutlines.changed(server);
         for (var player : server.getPlayerList().getPlayers()) manifest(server, player);
     }
 
@@ -115,7 +119,12 @@ public final class AreaHints implements ModInitializer {
                 throw new IllegalArgumentException("Editing requires world author permission");
             switch (kind) {
                 case "settings" ->
-                        world.saveHints(Wire.field(msg, "digest"), msg.getAsJsonObject("hints"));
+                        world.saveSettings(
+                                Wire.field(msg, "digest"),
+                                msg.getAsJsonObject("hints"),
+                                msg.has(MapIntegration.FIELD)
+                                        ? msg.getAsJsonObject(MapIntegration.FIELD)
+                                        : Json.object(world.settings(), MapIntegration.FIELD));
                 case "edit" -> {
                     String id = player.level().dimension().identifier().toString();
                     if (!id.equals(Wire.field(msg, "dimension")))
