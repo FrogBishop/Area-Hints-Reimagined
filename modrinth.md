@@ -2,6 +2,10 @@
 
 Define named places in a Minecraft world and show a localized title as a player enters one. Build a region from spheres, vertical cylinders, prisms and polyhedra. A Boolean expression can combine shapes, cut holes and reuse a primitive. Each client tests membership at integer block coordinates.
 
+## Related Project
+
+Area Hints Reimagined is a rewrite of **Area Hints** by IMSng. [Original mod on Modrinth](https://modrinth.com/mod/area-hints) · [Original source code](https://github.com/IMSng1019/area-hints)
+
 ## Make your first region
 
 1. Install the mod and Fabric API for Minecraft Java Edition 26.3. Use Java 25 and Fabric Loader 0.19.5 or newer. For multiplayer, install the mod on the server and on each client that wants hints.
