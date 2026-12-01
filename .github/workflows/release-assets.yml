@@ -1,0 +1,73 @@
+name: Attach verified release files
+run-name: Attach files to release ${{ github.ref_name }} (draft ${{ inputs.release_id }})
+
+on:
+  workflow_dispatch:
+    inputs:
+      release_id:
+        description: GitHub draft release ID
+        required: true
+        type: string
+      blob:
+        description: Git blob containing the frozen JAR
+        required: true
+        type: string
+      sha256:
+        description: SHA-256 of the frozen JAR
+        required: true
+        type: string
+      minecraft:
+        description: Exact Minecraft version
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-assets-${{ inputs.release_id }}
+
+jobs:
+  attach:
+    if: github.ref_type == 'tag'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Verify the frozen bytes and attach the JAR and checksums
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_ID: ${{ inputs.release_id }}
+          BLOB: ${{ inputs.blob }}
+          SHA256: ${{ inputs.sha256 }}
+          MC: ${{ inputs.minecraft }}
+          TAG: ${{ github.ref_name }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$RELEASE_ID" =~ ^[0-9]+$ && "$BLOB" =~ ^[0-9a-f]{40}$ && "$SHA256" =~ ^[0-9a-f]{64}$ ]]
+          [[ "$TAG" =~ ^[0-9]+([.][0-9]+){2}([-][a-zA-Z0-9.-]+)?$ && "$MC" =~ ^[0-9]+([.][0-9]+)+$ ]]
+          release="repos/$GITHUB_REPOSITORY/releases/$RELEASE_ID"
+          cd "$RUNNER_TEMP"
+          gh api "$release" > release.json
+          jq -e --arg tag "$TAG" '.draft == true and .tag_name == $tag' release.json > /dev/null
+          jar="area-hints-reimagined-$TAG+$MC.jar"
+          gh api "repos/$GITHUB_REPOSITORY/git/blobs/$BLOB" --jq '.content' | base64 --decode > "$jar"
+          printf '%s  %s\n' "$SHA256" "$jar" > SHA256SUMS.txt
+          sha256sum --strict --check SHA256SUMS.txt
+          unzip -p "$jar" fabric.mod.json | jq -e --arg version "$TAG+$MC" --arg mc "$MC" \
+            '.id == "area_hints_reimagined" and .version == $version and .depends.minecraft == $mc' > /dev/null
+          for file in "$jar" SHA256SUMS.txt; do
+            digest="sha256:$(sha256sum "$file" | cut -d' ' -f1)"
+            existing="$(jq -r --arg name "$file" '.assets[] | select(.name == $name) | .digest' release.json)"
+            if [[ -n "$existing" ]]; then
+              [[ "$existing" == "$digest" ]]
+              continue
+            fi
+            name="$(jq -nr --arg name "$file" '$name | @uri')"
+            mime='application/java-archive'
+            if [[ "$file" == SHA256SUMS.txt ]]; then mime='text/plain'; fi
+            curl --fail --silent --show-error --proto '=https' \
+              -H "Authorization: Bearer $GH_TOKEN" -H "Content-Type: $mime" \
+              --data-binary "@$file" "https://uploads.github.com/$release/assets?name=$name" > receipt.json
+            jq -e --arg digest "$digest" '.state == "uploaded" and .digest == $digest' receipt.json > /dev/null
+          done

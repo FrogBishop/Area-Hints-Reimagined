@@ -10,3 +10,5 @@ versions/*/src/
 .classpath
 .project
 .settings/
+*publish.local.json
+__pycache__/

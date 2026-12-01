@@ -1,0 +1,120 @@
+import groovy.json.JsonOutput
+import groovy.json.JsonSlurper
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
+import java.security.MessageDigest
+import me.modmuss50.mpp.networking.HttpException
+import me.modmuss50.mpp.platforms.curseforge.CurseforgeApi
+import me.modmuss50.mpp.platforms.curseforge.CurseforgeVersions
+import me.modmuss50.mpp.platforms.modrinth.ModrinthApi
+import me.modmuss50.mpp.platforms.modrinth.ModrinthEnvironment
+
+plugins { id 'me.modmuss50.mod-publish-plugin' version '2.2.1' }
+
+def planFile = providers.gradleProperty('releaseManifest').orNull
+if (!planFile) throw new GradleException('Start with tools/publish.py')
+def manifestFile = file(planFile).canonicalFile
+def plan = new JsonSlurper().parse(manifestFile)
+def snapshot = manifestFile.parentFile.parentFile
+def artifact = new File(snapshot, plan.filename).canonicalFile
+def live = providers.gradleProperty('publishLive').getOrElse('false') == 'true'
+if (live && (plan.preview || !gradle.startParameter.projectCacheDir ||
+        gradle.startParameter.projectCacheDir.canonicalFile.toPath().startsWith(file('..').canonicalFile.toPath()) ||
+        gradle.startParameter.isConfigurationCacheRequested() || gradle.startParameter.isBuildCacheEnabled()))
+    throw new GradleException('Use the release wrapper and its isolated publishing cache.')
+layout.buildDirectory = new File(manifestFile.parentFile, 'gradle')
+
+def receipt = new File(manifestFile.parentFile, 'upload.json')
+def record = { Map value ->
+    def temporary = new File(receipt.parentFile, 'upload.tmp')
+    temporary.setText(JsonOutput.toJson(value) + '\n', 'UTF-8')
+    Files.move(temporary.toPath(), receipt.toPath(), StandardCopyOption.REPLACE_EXISTING)
+}
+def checkArtifact = {
+    if (artifact.parentFile != snapshot || !artifact.isFile() ||
+            MessageDigest.getInstance('SHA-256').digest(artifact.bytes).encodeHex().toString() != plan.sha256)
+        throw new GradleException('Frozen release file does not match its checksum.')
+    artifact.toPath()
+}
+def checked = tasks.register('verifySnapshot') { doLast { checkArtifact() } }
+def notes = new File(snapshot, 'changelog.md').getText('UTF-8').trim()
+
+publishMods {
+    dryRun = !live
+    maxRetries = 1
+    changelog = notes
+    type = STABLE
+    def configureFile = { options ->
+        options.file.set(artifact)
+        options.projectId.set(plan.projectId)
+        options.version.set(plan.version)
+        options.displayName.set(plan.title)
+        options.modLoaders.add('fabric')
+        options.minecraftVersions.add(plan.minecraft)
+        options.requires('fabric-api')
+        plan.optional.each { options.optional(it) }
+        if (live) options.accessToken.set(providers.environmentVariable(plan.platform.toUpperCase(Locale.ROOT) + '_TOKEN'))
+    }
+    def options
+    if (plan.platform == 'modrinth') {
+        modrinth('distribution') {
+            configureFile(delegate)
+            environment = ModrinthEnvironment.CLIENT_AND_SERVER
+            options = delegate
+        }
+    } else if (plan.platform == 'curseforge') {
+        curseforge('distribution') {
+            configureFile(delegate)
+            client = true
+            server = true
+            javaVersions.add(JavaVersion.toVersion(plan.java))
+            options = delegate
+        }
+    } else throw new GradleException('Unknown release platform.')
+
+    // Resolve metadata before recording a pending POST. A missing response can
+    // then be reconciled against the remote file without sending it twice.
+    tasks.named('publishDistribution').configure {
+        dependsOn checked
+        if (live) {
+            actions.clear()
+            doLast {
+                def post
+                if (plan.platform == 'modrinth') {
+                    def api = new ModrinthApi(options.accessToken.get(), options.apiEndpoint.get())
+                    def deps = ['fabric-api', *plan.optional].collect { slug ->
+                        new ModrinthApi.Dependency(null, api.checkProject(slug).id, null,
+                                slug == 'fabric-api' ? ModrinthApi.DependencyType.REQUIRED : ModrinthApi.DependencyType.OPTIONAL)
+                    }
+                    def metadata = new ModrinthApi.CreateVersion(plan.title, plan.version, notes, deps, [plan.minecraft],
+                            ModrinthApi.VersionType.RELEASE, ModrinthEnvironment.CLIENT_AND_SERVER, ['fabric'],
+                            false, plan.versionStatus, null, plan.projectId, ['primaryFile'], 'primaryFile', [:])
+                    post = { path -> api.createVersion(metadata, [primaryFile: path]).id }
+                } else {
+                    def api = new CurseforgeApi(options.accessToken.get(), options.apiEndpoint.get())
+                    def versions = new CurseforgeVersions(api.getVersionTypes(), api.getGameVersions())
+                    def ids = [versions.getMinecraftVersion(plan.minecraft), versions.getModLoaderVersion('fabric'),
+                            versions.getClientVersion(), versions.getServerVersion(), versions.getJavaVersion(JavaVersion.toVersion(plan.java))]
+                    def deps = ['fabric-api', *plan.optional].collect { slug ->
+                        new CurseforgeApi.ProjectFileRelation(slug, slug == 'fabric-api' ?
+                                CurseforgeApi.RelationType.REQUIRED_DEPENDENCY : CurseforgeApi.RelationType.OPTIONAL_DEPENDENCY)
+                    }
+                    def metadata = new CurseforgeApi.UploadFileMetadata(notes, CurseforgeApi.ChangelogType.MARKDOWN,
+                            plan.title, null, ids, CurseforgeApi.ReleaseType.RELEASE, new CurseforgeApi.UploadFileRelations(deps))
+                    post = { path -> api.uploadFile(plan.projectId, path, metadata).id }
+                }
+                def path = checkArtifact()
+                record([status: 'pending', sha256: plan.sha256])
+                try {
+                    def id = post(path)
+                    if (!id) throw new GradleException('The upload returned no ID.')
+                    record([status: 'confirmed', id: id.toString(), sha256: plan.sha256])
+                } catch (HttpException e) {
+                    if (e.statusCode in [400, 401, 403, 404, 413, 415, 422, 429])
+                        record([status: 'rejected', http: e.statusCode, sha256: plan.sha256])
+                    throw new GradleException("Upload returned HTTP ${e.statusCode}.")
+                }
+            }
+        }
+    }
+}
