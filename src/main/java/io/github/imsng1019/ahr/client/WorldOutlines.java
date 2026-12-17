@@ -8,6 +8,7 @@ import net.fabricmc.fabric.api.client.rendering.v1.FabricRenderState;
 import net.fabricmc.fabric.api.client.rendering.v1.RenderStateDataKey;
 import net.fabricmc.fabric.api.client.rendering.v1.level.LevelExtractionEvents;
 import net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderEvents;
+import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.gizmos.Gizmos;
 import net.minecraft.world.phys.BlockHitResult;
@@ -25,7 +26,7 @@ final class WorldOutlines {
     private final List<Region> regions = new ArrayList<>();
     private RegionTree source;
 
-    void register(AreaHintsClient client) {
+    void register(AreaHintsClient client, KeyMapping markCrosshair) {
         LevelExtractionEvents.END_EXTRACTION.register(
                 ctx -> {
                     var state = (FabricRenderState) ctx.levelState();
@@ -54,7 +55,7 @@ final class WorldOutlines {
                                             && editing.marking
                                             && mc.player != null
                                             && mc.gui.screen() == null
-                                    ? nextMark(mc)
+                                    ? nextMark(mc, markCrosshair)
                                     : null);
                     state.setData(GEOMETRY, frame.snapshot());
                 });
@@ -87,7 +88,8 @@ final class WorldOutlines {
                 });
     }
 
-    private static Point nextMark(Minecraft mc) {
+    private static Point nextMark(Minecraft mc, KeyMapping markCrosshair) {
+        if (!markCrosshair.isUnbound()) return AreaHintsClient.crosshairPoint(mc.hitResult);
         if (mc.hitResult instanceof BlockHitResult hit && hit.getType() == HitResult.Type.BLOCK) {
             var pos = hit.getBlockPos();
             return new Point(pos.getX(), pos.getY(), pos.getZ());

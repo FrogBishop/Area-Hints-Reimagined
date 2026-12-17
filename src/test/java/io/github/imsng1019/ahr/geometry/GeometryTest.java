@@ -22,6 +22,18 @@ public class GeometryTest {
         return "{\"sphere\":{\"center\":" + p.json() + ",\"radiusSquared\":" + r + "}}";
     }
 
+    @Test
+    public void crosshairCoordinatesUseNearestRepresentableInteger() {
+        assertEquals(new Point(-2, 66, 3), Point.nearest(-2.25, 65.625, 3.0));
+        assertEquals(new Point(-2, 1, 0), Point.nearest(-2.5, 0.5, -0.5));
+        assertEquals(
+                new Point(-3, 0, 1),
+                Point.nearest(Math.nextDown(-2.5), Math.nextDown(0.5), Math.nextUp(0.5)));
+        assertEquals(
+                new Point(Integer.MIN_VALUE, Integer.MAX_VALUE, 30_000_001),
+                Point.nearest(Integer.MIN_VALUE - 0.75, Integer.MAX_VALUE + 0.75, 30_000_000.75));
+    }
+
     static void hit(Primitive p, boolean expected, int x, int y, int z) {
         var q = new Point(x, y, z);
         assertEquals(q.toString(), expected, p.contains(q));

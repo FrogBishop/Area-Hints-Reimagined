@@ -1,6 +1,6 @@
 # In-game region editor
 
-All mod key bindings start unbound, including **Open Mod Menu** and **Mark Player Position**. The menu key opens the screen for the player's current editing state. A region draft can be new or loaded from the save. In both cases the player uses the same region editor.
+**Open Area Hints Menu**, **Mark Player Position** and **Mark Crosshair Position** all start unbound. The menu key opens the screen for the player's current editing state. A region draft can be new or loaded from the save. In both cases the player uses the same region editor.
 
 ## States and menus
 
@@ -42,15 +42,21 @@ In the ordinary menu, open **Global Settings**, turn on **Show primitive faces a
 
 **Global Settings → Outline color** sets the player's default across all worlds. **Properties → Outline color** sets a region override. The picker displays all 16 Java Edition dye texture diffuse colors in dye ID order, with the localized name and RGB value on each swatch. The initial global color is white (`#F9FFFE`). You can also enter an exact `#RRGGBB` value. **Use global color** clears the override. Returning from Properties applies the color to the draft preview, and **Save** in the region editor writes the choice to the world.
 
-Editing an existing primitive replaces its saved outline in the preview. Marking, changing coordinates, applying a face edit or saving a primitive updates the preview before the region is written to disk. Gold crosses identify marked points. A pale gold cross shows the next position. With one mark on a new sphere or cylinder, a region-colored outline previews the measurement to the targeted block, or to the player's floored position when aiming into open space. A prism shows guides to its next prospective vertex. A polyhedron shows its marks and the edges of the faces entered so far.
+Editing an existing primitive replaces its saved outline in the preview. Marking, changing coordinates, applying a face edit or saving a primitive updates the preview before the region is written to disk. Gold crosses identify marked points. A pale gold cross shows the next position. When **Mark Crosshair Position** is bound, this guide appears at the snapped hit point while the crosshair has a target. With that key unbound, the guide uses the targeted block's coordinates or the player's floored position in open space. A new sphere or cylinder previews the measurement from its first mark to the guide. A prism shows guides to its next prospective vertex. A polyhedron shows its marks and the edges of the faces entered so far.
 
 Sphere and cylinder curves use the square root of the stored squared radius for display. The sphere surface is filled, and its outline consists of three great circles centered on the sphere, parallel to the XY, XZ and YZ planes. Cylinders and prisms have filled side walls and a cap at each finite height endpoint. Prism caps follow the footprint's crossing parity, including holes and self-intersections. With `insideAtInfinity` enabled, the cap fills the exterior and any selected hole interiors. At unbounded height the sides extend through the view. The horizontal guide at camera height is drawn as a line. A polyhedron displays each indexed triangular face from either side, with a single outline for each shared edge.
 
 ## Marking and editing points
 
-While editing a primitive in the world, **Mark Player Position** appends the player's coordinates, floored on each axis. Right-clicking a block appends the integer coordinates of the clicked block itself. Both inputs record all three coordinates, including Y for cylinder and prism marks.
+While editing a primitive in the world, you can place a mark in three ways. All three record XYZ, including Y for cylinder and prism marks.
 
-Reopening the menu shows the marks in capture order. Select a point to change its XYZ coordinates or use **Delete** to remove it. Closing the menu to mark more points keeps the current draft. For a sphere or cylinder with two marks, either marking input sends a warning to the player's chat on a third attempt and leaves the two marks intact. Prisms and polyhedra have no editor-imposed point limit.
+| Input | Point recorded |
+| --- | --- |
+| **Mark Player Position** | The player's position, floored on each axis. |
+| **Mark Crosshair Position** | The hit point on the block or entity selected by Minecraft within interaction reach, rounded to the nearest integer on each axis. An exact half rounds toward the greater integer. For example, `(-2.5, 65.8, 3.0)` becomes `(-2, 66, 3)`. A miss gives a chat prompt and adds zero marks. |
+| Right-click a block | The integer coordinates of the clicked block itself. |
+
+Reopening the menu shows the marks in capture order. Select a point to change its XYZ coordinates or use **Delete** to remove it. Closing the menu to mark more points keeps the current draft. For a sphere or cylinder with two marks, any marking input sends a warning to the player's chat on a third point. Prisms and polyhedra have no editor-imposed point limit.
 
 | Primitive | How the points define the geometry | Other parameters in the editor |
 | --- | --- | --- |

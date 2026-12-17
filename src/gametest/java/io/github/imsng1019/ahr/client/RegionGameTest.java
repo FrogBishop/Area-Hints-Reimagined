@@ -1,6 +1,7 @@
 package io.github.imsng1019.ahr.client;
 
 import com.google.gson.*;
+import com.mojang.blaze3d.platform.InputConstants;
 
 import io.github.imsng1019.ahr.fabric.AreaHints;
 import io.github.imsng1019.ahr.geometry.Point;
@@ -8,11 +9,17 @@ import io.github.imsng1019.ahr.geometry.Point;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
+import net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContext;
 import net.fabricmc.fabric.api.client.gametest.v1.screenshot.TestScreenshotOptions;
+import net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper;
 import net.fabricmc.loader.api.FabricLoader;
+import net.minecraft.client.KeyMapping;
 import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.core.BlockPos;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.HitResult;
 
 import java.util.*;
 
@@ -84,15 +91,8 @@ public final class RegionGameTest implements FabricClientGameTest {
                     });
             ctx.runOnClient(mc -> mc.gui.screen().onClose());
             click(ctx, "Add Sphere");
-            ctx.runOnClient(
-                    mc -> {
-                        if (mc.gui.screen() != null || !mod().editor.marking())
-                            throw new AssertionError("Expected marking mode");
-                        mod().editor.mark(new Point(0, 64, 0));
-                        mod().editor.mark(new Point(3, 64, 4));
-                        mod().editor.mark(new Point(99, 99, 99));
-                        mod().editor.open();
-                    });
+            markSphereWithKeys(ctx, world);
+            ctx.runOnClient(mc -> mod().editor.open());
             click(ctx, "Save Primitive");
             click(ctx, "Save");
             ctx.waitFor(
@@ -111,8 +111,8 @@ public final class RegionGameTest implements FabricClientGameTest {
                                                 .dimension("minecraft:overworld")
                                                 .tree()
                                                 .find(List.of("Shell"));
-                                if (!node.predicate.contains(new Point(3, 64, 4))
-                                        || node.predicate.contains(new Point(6, 64, 0)))
+                                if (!node.predicate.contains(new Point(-3, 64, 0))
+                                        || node.predicate.contains(new Point(-6, 66, 3)))
                                     throw new AssertionError(
                                             "The editor saved an incorrect radius");
                             });
@@ -135,6 +135,66 @@ public final class RegionGameTest implements FabricClientGameTest {
                                     .containsKey("Shell"));
         }
         if (Boolean.getBoolean("ahr.testDedicatedServer")) verifyRemoteCache(ctx);
+    }
+
+    private static void markSphereWithKeys(
+            ClientGameTestContext ctx, TestSingleplayerContext world) {
+        var aim =
+                ctx.computeOnClient(
+                        mc -> KeyMapping.get("key.area_hints_reimagined.mark_crosshair"));
+        var feet = ctx.computeOnClient(mc -> KeyMapping.get("key.area_hints_reimagined.mark"));
+        var previousAim = ctx.computeOnClient(mc -> KeyMappingHelper.getBoundKeyOf(aim));
+        var previousFeet = ctx.computeOnClient(mc -> KeyMappingHelper.getBoundKeyOf(feet));
+        if (!aim.getDefaultKey().equals(InputConstants.UNKNOWN))
+            throw new AssertionError("Crosshair marking must start unbound");
+        try {
+            ctx.runOnClient(
+                    mc -> {
+                        aim.setKey(InputConstants.Type.KEYBOARD.getOrCreate(InputConstants.KEY_K));
+                        feet.setKey(InputConstants.Type.KEYBOARD.getOrCreate(InputConstants.KEY_J));
+                        KeyMapping.resetMapping();
+                    });
+            world.getServer().runCommand("setblock -3 63 0 minecraft:stone");
+            world.getServer().runCommand("setblock -3 65 3 minecraft:stone");
+            world.getServer().runCommand("tp @a -2.25 64 0.75 0 -90");
+            ctx.waitFor(
+                    mc ->
+                            mc.player.getX() == -2.25
+                                    && mc.player.getY() == 64
+                                    && mc.player.getXRot() == -90
+                                    && mc.hitResult != null
+                                    && mc.hitResult.getType() == HitResult.Type.MISS);
+            ctx.getInput().pressKey(aim);
+            ctx.runOnClient(
+                    mc -> {
+                        if (!mod().editor.outline(AreaHintsClient.dimension()).marks().isEmpty())
+                            throw new AssertionError("A crosshair miss added a mark");
+                    });
+
+            ctx.getInput().lookAt(0, 0);
+            ctx.waitFor(
+                    mc ->
+                            mc.hitResult instanceof BlockHitResult hit
+                                    && hit.getType() == HitResult.Type.BLOCK
+                                    && hit.getBlockPos().equals(new BlockPos(-3, 65, 3)));
+            ctx.getInput().pressKey(aim);
+            ctx.getInput().pressKey(feet);
+            ctx.getInput().pressKey(aim);
+            ctx.runOnClient(
+                    mc -> {
+                        var marks = mod().editor.outline(AreaHintsClient.dimension()).marks();
+                        if (!marks.equals(List.of(new Point(-2, 66, 3), new Point(-3, 64, 0))))
+                            throw new AssertionError(
+                                    "Unexpected crosshair and player marks: " + marks);
+                    });
+        } finally {
+            ctx.runOnClient(
+                    mc -> {
+                        aim.setKey(previousAim);
+                        feet.setKey(previousFeet);
+                        KeyMapping.resetMapping();
+                    });
+        }
     }
 
     private static void checkEditorGrid(ClientGameTestContext ctx) {

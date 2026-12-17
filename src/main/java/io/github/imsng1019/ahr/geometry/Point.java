@@ -11,6 +11,14 @@ public record Point(int x, int y, int z) {
         return new Point((int) Math.floor(x), (int) Math.floor(y), (int) Math.floor(z));
     }
 
+    public static Point nearest(double x, double y, double z) {
+        return new Point(nearestCoordinate(x), nearestCoordinate(y), nearestCoordinate(z));
+    }
+
+    private static int nearestCoordinate(double value) {
+        return Math.clamp(Math.round(value), Integer.MIN_VALUE, Integer.MAX_VALUE);
+    }
+
     public static Point read(JsonElement e) {
         var a = Json.tuple(e, 3);
         return new Point(Json.coord(a.get(0)), Json.coord(a.get(1)), Json.coord(a.get(2)));

@@ -20,6 +20,7 @@ import net.fabricmc.fabric.api.event.player.UseBlockCallback;
 import net.minecraft.client.*;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.InteractionResult;
+import net.minecraft.world.phys.HitResult;
 
 import java.util.*;
 
@@ -46,6 +47,12 @@ public final class AreaHintsClient implements ClientModInitializer {
         return Point.floor(p.getX(), p.getY(), p.getZ());
     }
 
+    static Point crosshairPoint(HitResult hit) {
+        if (hit == null || hit.getType() == HitResult.Type.MISS) return null;
+        var location = hit.getLocation();
+        return Point.nearest(location.x, location.y, location.z);
+    }
+
     static void message(Component text) {
         if (mc().player != null) mc().player.sendSystemMessage(text);
     }
@@ -56,14 +63,22 @@ public final class AreaHintsClient implements ClientModInitializer {
         var group = KeyMapping.Category.register(Wire.id("controls"));
         var menu = key("menu", group);
         var mark = key("mark", group);
+        var markCrosshair = key("mark_crosshair", group);
         HudElementRegistry.addLast(Wire.id("hint"), (graphics, tick) -> hud.render(graphics));
-        outlines.register(this);
+        outlines.register(this, markCrosshair);
         ClientTickEvents.END_CLIENT_TICK.register(
                 mc -> {
                     while (menu.consumeClick())
                         if (mc.player != null && mc.gui.screen() == null) editor.open();
-                    while (mark.consumeClick())
-                        if (mc.player != null && mc.gui.screen() == null) editor.mark(point());
+                    boolean canMark =
+                            mc.player != null && mc.gui.screen() == null && editor.marking();
+                    while (mark.consumeClick()) if (canMark) editor.mark(point());
+                    while (markCrosshair.consumeClick()) {
+                        if (!canMark) continue;
+                        var target = crosshairPoint(mc.hitResult);
+                        if (target == null) message(MenuPage.tr("noCrosshairTarget"));
+                        else editor.mark(target);
+                    }
                 });
         ClientTickEvents.END_LEVEL_TICK.register(
                 level -> {

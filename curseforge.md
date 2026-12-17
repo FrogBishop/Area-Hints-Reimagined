@@ -2,10 +2,14 @@
 
 Define named places in a Minecraft world and show a localized title as a player enters one. Build a region from spheres, vertical cylinders, prisms and polyhedra. A Boolean expression can combine shapes, cut holes and reuse a primitive. Each client tests membership at integer block coordinates.
 
+## Related Project
+
+Area Hints Reimagined is a rewrite of **Area Hints** by IMSng. [Original mod](https://modrinth.com/mod/area-hints) · [Original source code](https://github.com/IMSng1019/area-hints)
+
 ## Make your first region
 
 1. Install the mod and Fabric API for Minecraft Java Edition 26.3. Use Java 25 and Fabric Loader 0.19.5 or newer. For multiplayer, install the mod on the server and on each client that wants hints.
-2. Open **Options → Controls → Key Binds** and bind **Open Area Hints Menu** and **Mark Player Position**.
+2. Open **Options → Controls → Key Binds** and bind **Open Area Hints Menu**. Use **Mark Player Position** to mark the block at your feet, or bind **Mark Crosshair Position** to snap the point you are aiming at to the nearest integer coordinates. All three keys start unbound.
 3. Choose **New Region → Properties**, enter an identifier and a fallback display name, then return. Choose **Add Sphere**, mark its center, and mark one point on its surface. Use **Save Primitive** followed by **Save**.
 4. Walk into the region to see its hint. Use `/ahr here` to see every matching region at your feet, or `/ahr hints off` to turn off your own automatic hints.
 
