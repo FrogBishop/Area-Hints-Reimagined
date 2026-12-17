@@ -37,7 +37,7 @@ On macOS and Linux use `sh ./gradlew`. The installable JAR is in `versions/26.3/
 
 The same game test can also connect twice to a temporary dedicated server on the loopback interface to exercise the multiplayer cache. If you accept the Minecraft EULA for that test server, pass `-PacceptMinecraftEula=true` to `:26.3:runClientGameTest`.
 
-Stonecutter uses `src/` as the shared source tree. The version list and active node are in `settings.gradle.kts` and `stonecutter.gradle.kts`. The Fabric dependency pins for this target are in `versions/26.3/gradle.properties`.
+Stonecutter uses `src/` as the shared source tree. Set `minecraftVersions` in `gradle.properties` to register supported targets. The active development node is in `stonecutter.gradle.kts`, and Fabric dependency pins are in `versions/<minecraft>/gradle.properties`. Run `python tools/publish.py --build --github` to build and preview the configured release batch. [Publishing guide](PUBLISHING.md)
 
 ## A region with a hollow center
 

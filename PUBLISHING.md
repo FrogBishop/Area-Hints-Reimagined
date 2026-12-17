@@ -1,24 +1,61 @@
 # Publishing Area Hints Reimagined
 
-Use the repository Gradle wrapper with JDK 25 to build an exact Minecraft/loader target. The independent `publishing/` build uses Mod Publish Plugin 2.2.1 and Python 3.11 or later. The example below previews the current Fabric target.
+Use Python 3.11 or later and the repository's Gradle wrapper. The current Minecraft 26.3 target uses JDK 25. The independent `publishing/` build uses Mod Publish Plugin 2.2.1 for Modrinth and CurseForge.
 
-```shell
-sh ./gradlew :26.3:build :26.3:runClientGameTest
-python tools/publish.py --versions 26.3
+## Build and preview
+
+`gradle.properties` supplies both the mod's release version (`modVersion`) and Stonecutter's comma-separated Minecraft version list (`minecraftVersions`). The current list contains `26.3`. When adding a port, add its dependency pins in `versions/<minecraft>/gradle.properties` and its ID to that list. The publisher reads the same list as Stonecutter and selects exact JAR names.
+
+Run these commands from the repository root. The Windows examples use `py -3`. On systems with `python3`, substitute `python3` for `py -3`.
+
+```powershell
+# Build all configured targets, run their tests, and preview all three destinations.
+py -3 tools/publish.py --build --github
+
+# Preview just the existing 26.3 JAR on Modrinth.
+py -3 tools/publish.py --versions 26.3 --platforms modrinth
 ```
 
-On Windows, use `gradlew.bat`. The preview freezes the distributable JAR, checks its embedded metadata, and writes the exact SHA-256 manifest under `build/publishing/releases/`. It runs the plugin's dry run for each selected platform. The matching section of `CHANGELOG.md` supplies the version notes.
+`--versions all` is the default. A comma-separated list selects a subset. For example, once both ports are configured, `--versions 26.2,26.3` selects those two. Unknown targets fail before publishing. `--build` runs each selected node's build and client game tests, then repeats its client tests with the map integrations pinned for that node.
 
-## Modrinth and CurseForge
+By default the script runs the plugin's dry run for each selected Minecraft version and mod platform using placeholder project IDs. `--github` also prepares the GitHub asset plan. Every JAR in a batch must pass the mod ID, exact version, loader, Java bytecode and integrity checks before any upload starts.
 
-Put the project IDs and API tokens in a JSON file outside the checkout using the keys in `publishing/credentials.example.json`. Environment variables with the same names override file values. Choose a destination with `--platforms modrinth` or `--platforms curseforge`. Add `--publish --credentials-file PATH` for a live run. For a Modrinth version draft, also pass `--modrinth-status draft`.
+Each run prints its output directory under `build/publishing/runs/`. Its `files/` directory contains all selected JARs and a single `SHA256SUMS.txt` sorted by filename. `manifest.json` describes the batch, `changelog.md` contains its section from `CHANGELOG.md`, and `result.json` records the outcome of publication or preview. Published file receipts use the existing per-target directories under `build/publishing/releases/<mod-version>+<minecraft>/`.
 
-Each destination receives one primary JAR, the exact Minecraft version, Fabric, the required Fabric API dependency and the three optional map integrations. Clients and servers can both load the mod. An upload receipt records the remote ID and checksum. Rerunning verifies an existing Modrinth file by its SHA-512. An uncertain upload must be reconciled before a retry. The wrapper passes the selected token only to the live publishing process and uses a temporary external Gradle project cache.
+## Publish
 
-The Modrinth project description is synchronized from `modrinth.md`. Review the project's content disclosures and visibility in the Modrinth dashboard. `curseforge.md` is the copy for the owner's manual CurseForge project-page update.
+For Modrinth and CurseForge, configure the project IDs and tokens using `publishing/credentials.example.json`. Live runs read `ahr-publish.local.json` from the parent of the checkout if present. `--credentials-file PATH` selects a different external file. Nonempty environment variables with the same names take precedence. Build and preview processes use an environment with the publishing tokens removed. The live plugin receives only its destination token and uses a temporary external Gradle project cache.
 
-## GitHub
+For GitHub, commit the release sources and changelog and push the matching annotated mod-version tag. The tagged source and the default branch must include the batch workflow for a multi-JAR release. The publisher uses the GitHub repository at `origin` and authenticates with `GH_TOKEN`, `GITHUB_TOKEN`, or the configured Git credential helper. The credential needs access to releases, Git data and workflow dispatch. Local GitHub requests use the system DNS resolver and TLS. To require a configured loopback accelerator on the publishing machine, set `$env:AHR_GITHUB_LOOPBACK_ONLY = '1'` in PowerShell.
 
-Commit the release notes and publishing sources. Create an annotated tag using the mod version, then create a release draft at that tag. Use the frozen JAR and `SHA256SUMS.txt` as the two release attachments.
+```powershell
+# Publish the checked artifacts for every configured target to all three destinations.
+py -3 tools/publish.py --publish --github
 
-The **Attach verified release files** workflow can transfer those bytes entirely within GitHub. Upload the checked JAR as a Git blob through the repository's Git Data API, dispatch the workflow at the release tag with its blob ID, release ID, exact Minecraft version and SHA-256, then verify the two remote asset digests before publishing the draft. The workflow accepts an existing matching asset when resuming a partial run.
+# Publish a particular target to CurseForge, or just the complete batch to GitHub.
+py -3 tools/publish.py --versions 26.3 --platforms curseforge --publish
+py -3 tools/publish.py --platforms github --publish
+```
+
+`--platforms all` retains its original meaning of Modrinth and CurseForge. Use `--github` to include GitHub, or supply an explicit comma-separated destination list. `--build --publish` combines the build and upload steps.
+
+Modrinth and CurseForge each receive a separate primary JAR per exact game version, with Fabric API required and the map integrations declared by that JAR listed as optional. The Modrinth page is synchronized from `modrinth.md` once all selected Modrinth versions are confirmed. Pass `--modrinth-status draft` to upload version drafts. `curseforge.md` supplies the copy for the owner's manual project-page update.
+
+GitHub receives one Release per mod version. The script creates or resumes its draft, stages the frozen bytes as Git blobs, and dispatches **Attach verified release files** at the tag. The worker verifies the JARs, uploads missing attachments, and adds the combined checksums last. The local publisher verifies GitHub's attachment digests before making the release public. Use the full intended GitHub target set on retries.
+
+## Check or resume a run
+
+```powershell
+py -3 tools/publish.py --status --github
+```
+
+Status reads local receipts. Rerun the same publishing command after an interruption. Confirmed CurseForge files are skipped. Modrinth versions are reconciled by filename, exact game version, loader and SHA-512. GitHub reuses matching attachments and reports conflicting digests. Other destinations and versions can finish if one upload fails. A partially completed invocation exits with an error and records the affected targets in its run report.
+
+If CurseForge accepted a request but the response was lost, inspect that file in the author dashboard. Use the key printed by `--status` and the verified file ID to confirm it locally. If you verified that no file was uploaded, mark that pending request for retry instead.
+
+```shell
+python3 tools/publish.py --record-upload "curseforge:PROJECT_ID:MOD_VERSION+MINECRAFT" FILE_ID
+python3 tools/publish.py --mark-not-uploaded "curseforge:PROJECT_ID:MOD_VERSION+MINECRAFT"
+```
+
+Run the isolated publisher regression tests with `py -3 -m unittest discover -s tools/publishing-tests -v`. They use synthetic target artifacts and simulated upload responses.

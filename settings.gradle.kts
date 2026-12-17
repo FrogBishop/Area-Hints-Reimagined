@@ -18,9 +18,14 @@ plugins {
 }
 
 rootProject.name = "area-hints-reimagined"
+val minecraftVersions = providers.gradleProperty("minecraftVersions").get().split(',').map(String::trim)
+require(minecraftVersions.distinct().size == minecraftVersions.size &&
+        minecraftVersions.all { it.matches(Regex("[0-9][0-9A-Za-z.-]*")) }) {
+    "minecraftVersions must contain distinct Minecraft version IDs"
+}
 stonecutter {
     create(rootProject) {
-        version("26.3")
+        minecraftVersions.forEach { version(it) }
         vcsVersion = "26.3"
     }
 }

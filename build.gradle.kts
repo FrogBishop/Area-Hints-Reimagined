@@ -33,7 +33,8 @@ val extractXaeroLib = tasks.register<Sync>("extractXaeroLib") {
 }
 val xaeroLib = files(fileTree(layout.buildDirectory.dir("xaero-lib")) { include("*.jar") })
     .builtBy(extractXaeroLib)
-val testMaps = providers.gradleProperty("testMapMods").orNull.orEmpty().split(",").toSet()
+val testMaps = providers.gradleProperty("testMapMods.$gameVersion")
+    .orElse(providers.gradleProperty("testMapMods")).orNull.orEmpty().split(",").toSet()
 
 dependencies {
     minecraft("com.mojang:minecraft:$gameVersion")
